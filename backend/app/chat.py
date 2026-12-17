@@ -1,8 +1,11 @@
+import logging
 import re
 from pydantic import BaseModel, Field, field_validator
 from app.fallback import answer_question
 from app.llm import provider_from_env
 from app.stats import filter_range, range_stats, hourly_profile, daily_summary, biggest_drops
+
+logger = logging.getLogger("uvicorn.error")
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
@@ -64,7 +67,9 @@ def answer_chat(question, df, start=None, end=None) -> dict:
     try:
         # Any provider/config failure falls back to the deterministic draft.
         provider = provider_from_env()
-        if provider is not None:
+        if provider is None:
+            logger.info("LLM no configurado (faltan LLM_API_KEY/LLM_MODEL/LLM_BASE_URL); usando respuesta determinista")
+        else:
             facts = build_facts(df, start, end)
             facts["respuesta_borrador"] = fb["answer"]
             rewritten = provider.complete(question, facts)
@@ -72,7 +77,9 @@ def answer_chat(question, df, start=None, end=None) -> dict:
             tokens_rewritten = numeric_tokens(rewritten)
             if (tokens_draft is not None and tokens_rewritten is not None
                     and tokens_rewritten == tokens_draft):
+                logger.info("LLM rewrite aceptada (intent=%s)", fb["intent"])
                 return {"answer": rewritten, "mode": "llm", "intent": fb["intent"]}
-    except Exception:
-        pass
+            logger.warning("LLM rewrite rechazada por guard numérico; usando respuesta determinista")
+    except Exception as exc:
+        logger.warning("LLM fallo (%s): %s; usando respuesta determinista", type(exc).__name__, exc)
     return {"answer": fb["answer"], "mode": "deterministic", "intent": fb["intent"]}

@@ -1,8 +1,8 @@
-import httpx, pandas as pd, pytest
+import json, logging, httpx, pandas as pd, pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
 from app.chat import answer_chat, build_facts, numeric_tokens
-from app.llm import OpenAICompatibleProvider, provider_from_env
+from app.llm import OpenAICompatibleProvider, ProviderError, provider_from_env
 
 def sample_df():
     idx = pd.date_range("2026-02-01 00:00", periods=4, freq="1h", tz="America/Bogota")
@@ -145,6 +145,87 @@ def test_read_timeout_falls_back(monkeypatch):
     body = TestClient(create_app(sample_df())).post("/api/chat", json={"question": "¿Cuál fue el máximo y cuándo?"}).json()
     assert body["mode"] == "deterministic" and "20" in body["answer"]
 
+# --- Provider call hardening + error diagnostics ---
+
+def test_llm_payload_uses_max_tokens_1500_and_format_instruction():
+    captured = {}
+    def handler(request):
+        captured["payload"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", "test-key", "fake-model",
+                                        transport=httpx.MockTransport(handler))
+    assert provider.complete("¿pregunta?", {"a": 1}) == "ok"
+    payload = captured["payload"]
+    assert payload["max_tokens"] == 1500
+    system = payload["messages"][0]["content"]
+    assert " Conserva exactamente el formato numérico de la respuesta_borrador (puntos de miles y coma decimal) y no omitas ninguna cifra." in system
+
+def test_provider_http_error_includes_status_and_redacted_body():
+    def handler(request):
+        return httpx.Response(401, json={"error": "API key not valid"})
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", "test-key-secret", "fake-model",
+                                        transport=httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as excinfo:
+        provider.complete("¿pregunta?", {"a": 1})
+    msg = str(excinfo.value)
+    assert "HTTP 401" in msg and "API key not valid" in msg
+    assert "test-key-secret" not in msg
+
+def test_provider_error_redacts_api_key_echoed_in_body():
+    def handler(request):
+        return httpx.Response(401, json={"error": "bad key test-key-secret"})
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", "test-key-secret", "fake-model",
+                                        transport=httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as excinfo:
+        provider.complete("¿pregunta?", {"a": 1})
+    msg = str(excinfo.value)
+    assert "test-key-secret" not in msg and "***" in msg
+
+def test_provider_invalid_json_message_includes_snippet():
+    def handler(request):
+        return httpx.Response(200, content="<<not json>>", headers={"Content-Type": "application/json"})
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", "test-key", "fake-model",
+                                        transport=httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as excinfo:
+        provider.complete("¿pregunta?", {"a": 1})
+    assert "Respuesta de proveedor inválida" in str(excinfo.value)
+    assert "<<not json>>" in str(excinfo.value)
+
+# --- Fallback logging ---
+
+def _uvicorn_msgs(caplog):
+    return [(r.levelno, r.getMessage()) for r in caplog.records if r.name == "uvicorn.error"]
+
+def test_llm_failure_logs_warning(caplog, monkeypatch):
+    caplog.set_level(logging.INFO)
+    def handler(request):
+        return httpx.Response(500, json={"error": "boom"})
+    _mock_provider(monkeypatch, handler)
+    body = answer_chat("¿Cuál fue el máximo y cuándo?", sample_df())
+    assert body["mode"] == "deterministic"
+    msgs = _uvicorn_msgs(caplog)
+    assert any(level == logging.WARNING and "LLM fallo" in msg and "HTTP 500" in msg
+               for level, msg in msgs)
+
+def test_llm_rewrite_accepted_logs_info(caplog, monkeypatch):
+    caplog.set_level(logging.INFO)
+    rewrite = "En el rango, el máximo fue de 20 tiendas visibles, registrado el 01/02/2026 a las 02:00."
+    body = _chat_with_rewrite(monkeypatch, rewrite, "¿Cuál fue el máximo y cuándo?")
+    assert body["mode"] == "llm"
+    assert (logging.INFO, "LLM rewrite aceptada (intent=maximo)") in _uvicorn_msgs(caplog)
+
+def test_llm_no_config_logs_info(caplog):
+    caplog.set_level(logging.INFO)
+    body = answer_chat("¿Cuál fue el máximo y cuándo?", sample_df())
+    assert body["mode"] == "deterministic"
+    assert (logging.INFO, "LLM no configurado (faltan LLM_API_KEY/LLM_MODEL/LLM_BASE_URL); usando respuesta determinista") in _uvicorn_msgs(caplog)
+
+def test_numeric_guard_rejection_logs_warning(caplog, monkeypatch):
+    caplog.set_level(logging.INFO)
+    body = _chat_with_rewrite(monkeypatch, "El máximo fue 999 tiendas visibles.", "¿Cuál fue el máximo y cuándo?")
+    assert body["mode"] == "deterministic"
+    assert (logging.WARNING, "LLM rewrite rechazada por guard numérico; usando respuesta determinista") in _uvicorn_msgs(caplog)
+
 # --- provider_from_env partial env + defensive timeout ---
 
 def test_provider_from_env_partial_env(monkeypatch):
@@ -163,9 +244,17 @@ def test_provider_from_env_invalid_timeout_defaults(monkeypatch):
     for bad in ("abc", "inf", "nan", "0", "-3"):
         monkeypatch.setenv("LLM_TIMEOUT_SECONDS", bad)
         provider = provider_from_env()
-        assert provider is not None and provider.timeout == 8.0, bad
+        assert provider is not None and provider.timeout == 20.0, bad
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "2.5")
     assert provider_from_env().timeout == 2.5
+
+def test_provider_default_timeout_is_20(monkeypatch):
+    monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_MODEL", "fake-model")
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example.com/v1")
+    provider = provider_from_env()
+    assert provider is not None and provider.timeout == 20.0
 
 def test_invalid_timeout_env_chat_returns_deterministic(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "test-key")

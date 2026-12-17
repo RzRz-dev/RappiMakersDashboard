@@ -9,7 +9,7 @@ class ProviderError(Exception):
 class OpenAICompatibleProvider:
     """Works with any OpenAI-compatible /chat/completions endpoint (Gemini, Groq, OpenRouter, OpenAI, Ollama...)."""
 
-    def __init__(self, base_url, api_key, model, provider_name="LLM", timeout=8.0, transport=None):
+    def __init__(self, base_url, api_key, model, provider_name="LLM", timeout=20.0, transport=None):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
@@ -21,9 +21,9 @@ class OpenAICompatibleProvider:
         payload = {
             "model": self.model,
             "temperature": 0.2,
-            "max_tokens": 400,
+            "max_tokens": 1500,
             "messages": [
-                {"role": "system", "content": "Eres un asistente de datos de disponibilidad de tiendas Rappi. Responde en español, breve y claro. Usa SOLO los hechos JSON entregados; no inventes cifras ni fechas. Si un dato no está en los hechos, dilo. Si los hechos incluyen respuesta_borrador, reescribe esa respuesta con otra redacción breve en español preservando exactamente todas las cifras, fechas y nombres; no agregues datos nuevos."},
+                {"role": "system", "content": "Eres un asistente de datos de disponibilidad de tiendas Rappi. Responde en español, breve y claro. Usa SOLO los hechos JSON entregados; no inventes cifras ni fechas. Si un dato no está en los hechos, dilo. Si los hechos incluyen respuesta_borrador, reescribe esa respuesta con otra redacción breve en español preservando exactamente todas las cifras, fechas y nombres; no agregues datos nuevos. Conserva exactamente el formato numérico de la respuesta_borrador (puntos de miles y coma decimal) y no omitas ninguna cifra."},
                 {"role": "user", "content": f"Pregunta: {json.dumps(question, ensure_ascii=False)}\nHechos calculados: {json.dumps(facts, ensure_ascii=False, default=str)}"},
             ],
         }
@@ -34,11 +34,17 @@ class OpenAICompatibleProvider:
         except httpx.HTTPError as exc:
             raise ProviderError(f"{exc} ({self.provider_name})") from exc
         if resp.status_code >= 400:
-            raise ProviderError(f"HTTP {resp.status_code} ({self.provider_name})")
+            body = resp.text[:300]
+            if self.api_key:
+                body = body.replace(self.api_key, "***")
+            raise ProviderError(f"HTTP {resp.status_code}: {body} ({self.provider_name})")
         try:
             content = resp.json()["choices"][0]["message"]["content"].strip()
         except Exception as exc:
-            raise ProviderError(f"Respuesta de proveedor inválida ({self.provider_name})") from exc
+            snippet = resp.text[:200]
+            if self.api_key:
+                snippet = snippet.replace(self.api_key, "***")
+            raise ProviderError(f"Respuesta de proveedor inválida: {snippet} ({self.provider_name})") from exc
         if not content:
             raise ProviderError(f"Respuesta vacía del proveedor ({self.provider_name})")
         if len(content) > 4000:
@@ -52,11 +58,11 @@ def provider_from_env():
     if not (key and model and base):
         return None
     try:
-        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "8"))
+        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
     except (TypeError, ValueError):
-        timeout = 8.0
+        timeout = 20.0
     if not math.isfinite(timeout) or timeout <= 0:
-        timeout = 8.0
+        timeout = 20.0
     return OpenAICompatibleProvider(base, key, model,
         provider_name=os.getenv("LLM_PROVIDER_NAME", "LLM"),
         timeout=timeout)
