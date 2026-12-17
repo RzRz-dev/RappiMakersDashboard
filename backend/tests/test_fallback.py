@@ -212,3 +212,20 @@ def test_dia_filtrado_fuera_de_rango():
         end=pd.Timestamp("2026-02-01 23:59:59", tz="America/Bogota"),
     )
     assert r["intent"] == "sin_datos_dia" and "No hay datos para el 10/02/2026" in r["answer"]
+    assert "cubre del 01/02/2026 al 01/02/2026" in r["answer"]
+
+def test_hora_exacta_limite_60_minutos_presente():
+    r = answer_question("¿Cuántas tiendas visibles había el 5 de febrero a las 02:00?", multi_day_df())
+    assert r["intent"] == "valor_en_fecha" and "110" in r["answer"]
+
+def test_hora_exacta_limite_61_minutos_ausente():
+    r = answer_question("¿Cuántas tiendas visibles había el 5 de febrero a las 02:01?", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "cercano" in r["answer"]
+
+def test_media_dia_fuera_de_cobertura_es_sin_datos_dia():
+    r = answer_question("¿cuál es la media el 15 de febrero?", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "No hay datos para el 15/02/2026" in r["answer"]
+
+def test_find_time_solo_dispara_sin_datos_dia():
+    r = answer_question("máximo el 15 de febrero 8 pm", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "No hay datos para el 15/02/2026" in r["answer"]

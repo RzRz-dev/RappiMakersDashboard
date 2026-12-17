@@ -19,6 +19,9 @@ def fmt_pct(x) -> str:
 def fmt_dt(iso: str) -> str:
     return pd.Timestamp(iso).strftime("%d/%m/%Y %H:%M")
 
+def _sin_datos_dia_answer(requested_date, first_date, last_date) -> dict:
+    return {"answer": f"No hay datos para el {requested_date:%d/%m/%Y} en el rango seleccionado: la serie cubre del {first_date:%d/%m/%Y} al {last_date:%d/%m/%Y} y no tiene registros ese día.", "intent": "sin_datos_dia"}
+
 def find_dates(text: str, default_year: int = 2026):
     found = []
     for m in re.finditer(r"(\d{4})-(\d{2})-(\d{2})", text):
@@ -125,18 +128,16 @@ def answer_question(question: str, df, start=None, end=None) -> dict:
     if any(k in text for k in ("por tienda","cada tienda","una tienda","tienda especifica","por region","una region","por ciudad")):
         return {"answer": "La serie es agregada nacional (total de tiendas visibles), sin desglose por tienda, región o ciudad. " + "Puedo responder sobre el máximo/mínimo y cuándo ocurrieron, el promedio o la mediana, la tendencia, la mejor hora o el mejor día, las mayores caídas, comparaciones entre días y valores en una fecha y hora. Prueba con una de esas preguntas.", "intent": "fuera_de_alcance"}
 
-    if dates and (any(k in text for k in ("habia", "valor", "cuant", "a las")) or "promedio" in text or re.search(r"\bmedia\b", text) or find_time(text) is not None):
+    found_time = find_time(text)
+    if dates and (any(k in text for k in ("habia", "valor", "cuant", "a las")) or "promedio" in text or re.search(r"\bmedia\b", text) or found_time is not None):
         daily = {d["date"]: d for d in daily_summary(data)}
-        found_time = find_time(text)
         first_date = pd.Timestamp(s["first_at"]).date()
         last_date = pd.Timestamp(s["last_at"]).date()
-        def sin_datos_dia():
-            return {"answer": f"No hay datos para el {dates[0]:%d/%m/%Y} en el rango seleccionado: la serie cubre del {first_date:%d/%m/%Y} al {last_date:%d/%m/%Y} y no tiene registros ese día.", "intent": "sin_datos_dia"}
         if found_time is not None:
             hh, mm = found_time
             ts = dates[0] + pd.Timedelta(hours=hh, minutes=mm)
             if not (first_date <= ts.date() <= last_date):
-                return sin_datos_dia()
+                return _sin_datos_dia_answer(dates[0], first_date, last_date)
             near = value_at(data, ts)
             if near and abs(pd.Timestamp(near["timestamp"]) - ts) <= pd.Timedelta(minutes=60):
                 return {"answer": f"Registro más cercano a {fmt_dt(ts.isoformat())}: {fmt_num(near['value'])} tiendas visibles ({fmt_dt(near['timestamp'])}).", "intent": "valor_en_fecha"}
@@ -144,7 +145,7 @@ def answer_question(question: str, df, start=None, end=None) -> dict:
         row = daily.get(dates[0].strftime("%Y-%m-%d"))
         if row:
             return {"answer": f"El {dates[0].strftime('%d/%m/%Y')} el promedio fue {fmt_num(row['average'])}, con máximo {fmt_num(row['max_value'])} y mínimo {fmt_num(row['min_value'])}. Indica una hora para un valor puntual.", "intent": "valor_en_fecha"}
-        return sin_datos_dia()
+        return _sin_datos_dia_answer(dates[0], first_date, last_date)
 
     if any(k in text for k in ("cobertura", "cuantos datos", "cuantos puntos")):
         return {"answer": f"Datos disponibles del {fmt_dt(s['first_at'])} al {fmt_dt(s['last_at'])}: {fmt_num(s['count'])} puntos en el rango seleccionado.", "intent": "cobertura"}
@@ -166,7 +167,7 @@ def answer_question(question: str, df, start=None, end=None) -> dict:
         if dates:
             first_date = pd.Timestamp(s["first_at"]).date()
             last_date = pd.Timestamp(s["last_at"]).date()
-            return {"answer": f"No hay datos para el {dates[0]:%d/%m/%Y} en el rango seleccionado: la serie cubre del {first_date:%d/%m/%Y} al {last_date:%d/%m/%Y} y no tiene registros ese día.", "intent": "sin_datos_dia"}
+            return _sin_datos_dia_answer(dates[0], first_date, last_date)
         return {"answer": f"El promedio en el rango seleccionado es {fmt_num(s['average'])} tiendas visibles (mediana {fmt_num(s['median'])}).", "intent": "promedio"}
 
     return {"answer": "Puedo responder sobre el máximo/mínimo y cuándo ocurrieron, el promedio o la mediana, la tendencia, la mejor hora o el mejor día, las mayores caídas, comparaciones entre días y valores en una fecha y hora. Prueba con una de esas preguntas.", "intent": "fuera_de_alcance"}

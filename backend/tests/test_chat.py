@@ -51,19 +51,25 @@ def test_chat_llm_provider_failure_falls_back(monkeypatch):
     assert body2["mode"] == "deterministic" and "20" in body2["answer"]
 
 def test_chat_out_of_scope_never_calls_llm(monkeypatch):
-    class ExplodingProvider:
+    calls = []
+    class RecordingProvider:
         def complete(self, question, facts):
-            raise AssertionError("LLM must not be called for fuera_de_alcance")
-    monkeypatch.setattr("app.chat.provider_from_env", lambda: ExplodingProvider())
+            calls.append((question, facts))
+            return "respuesta reescrita"
+    monkeypatch.setattr("app.chat.provider_from_env", lambda: RecordingProvider())
     body = TestClient(create_app(sample_df())).post("/api/chat", json={"question": "Predice qué pasará mañana"}).json()
+    assert calls == []
     assert body["mode"] == "deterministic" and body["intent"] == "fuera_de_alcance"
 
 def test_chat_sin_datos_dia_never_calls_llm(monkeypatch):
-    class ExplodingProvider:
+    calls = []
+    class RecordingProvider:
         def complete(self, question, facts):
-            raise AssertionError("LLM must not be called for sin_datos_dia")
-    monkeypatch.setattr("app.chat.provider_from_env", lambda: ExplodingProvider())
+            calls.append((question, facts))
+            return "respuesta reescrita"
+    monkeypatch.setattr("app.chat.provider_from_env", lambda: RecordingProvider())
     body = TestClient(create_app(sample_df())).post("/api/chat", json={"question": "¿Cuál fue el promedio el 15 de febrero de 2026?"}).json()
+    assert calls == []
     assert body["mode"] == "deterministic" and body["intent"] == "sin_datos_dia"
 
 # --- Numeric guard (fail closed, ordered equality) ---
