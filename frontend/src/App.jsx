@@ -1,122 +1,90 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react'
+import { fetchDashboard, fmtDateTime, bogotaDateKey, dayStartISO, dayEndISO } from './api'
+import Filters from './components/Filters'
+import KpiCards from './components/KpiCards'
+import MainChart from './components/MainChart'
+import HourlyChart from './components/HourlyChart'
+import DailyTable from './components/DailyTable'
+import DropsList from './components/DropsList'
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [data, setData] = useState(null)
+  const [coverage, setCoverage] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [reload, setReload] = useState(0)
+  const [preset, setPreset] = useState('todo')
+  const [startISO, setStartISO] = useState(null)
+  const [endISO, setEndISO] = useState(null)
+  const [granularity, setGranularity] = useState('5min')
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setLoading(true); setError(null)
+    fetchDashboard({ startISO, endISO, granularity }, ctrl.signal)
+      .then((d) => { setData(d); setCoverage((prev) => prev ?? d.coverage) })
+      .catch((e) => { if (e.name !== 'AbortError') setError(e.message) })
+      .finally(() => setLoading(false))
+    return () => ctrl.abort()
+  }, [startISO, endISO, granularity, reload])
+
+  const minDate = coverage ? bogotaDateKey(coverage.start) : undefined
+  const maxDate = coverage ? bogotaDateKey(coverage.end) : undefined
+  const startDate = startISO ? bogotaDateKey(startISO) : minDate
+  const endDate = endISO ? bogotaDateKey(endISO) : maxDate
+
+  function applyPreset(key) {
+    setPreset(key)
+    if (!coverage) return
+    if (key === 'todo') { setStartISO(null); setEndISO(null) }
+    if (key === 'ultimo') {
+      const d = bogotaDateKey(coverage.end)
+      setStartISO(dayStartISO(d)); setEndISO(dayEndISO(d))
+    }
+    if (key === '24h') {
+      setStartISO(new Date(new Date(coverage.end).getTime() - 24 * 3600e3).toISOString())
+      setEndISO(coverage.end)
+    }
+  }
+  function handleStartDate(dateKey) { setPreset('custom'); setStartISO(dayStartISO(dateKey)) }
+  function handleEndDate(dateKey) { setPreset('custom'); setEndISO(dayEndISO(dateKey)) }
+  function selectDay(dateKey) { setPreset('custom'); setStartISO(dayStartISO(dateKey)); setEndISO(dayEndISO(dateKey)) }
+  const isEmpty = data && data.range.count === 0
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="app">
+      <header className="header">
+        <h1>Disponibilidad de tiendas</h1>
+        <p>Tiendas visibles (<code>synthetic_monitoring_visible_stores</code>) · Febrero 2026</p>
+        {coverage && <p className="coverage">Datos del {fmtDateTime(coverage.start)} al {fmtDateTime(coverage.end)} ({coverage.total_points.toLocaleString('es-CO')} puntos)</p>}
+      </header>
 
-      <div className="ticks"></div>
+      <Filters preset={preset} onPreset={applyPreset} startDate={startDate} endDate={endDate}
+        onStartDate={handleStartDate} onEndDate={handleEndDate}
+        granularity={granularity} onGranularity={setGranularity} minDate={minDate} maxDate={maxDate} />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {error && <div className="error-card">No se pudieron cargar los datos ({error}). <button onClick={() => setReload((r) => r + 1)}>Reintentar</button></div>}
+      {loading && !data && <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>}
+      {isEmpty && <p className="empty-card">Sin datos en el rango seleccionado. Ajusta las fechas para ver resultados.</p>}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {data && !isEmpty && (
+        <>
+          <KpiCards range={data.range} />
+          <section className="card">
+            <h2>Tiendas visibles en el tiempo</h2>
+            <MainChart series={data.series} />
+          </section>
+          <div className="grid-2">
+            <section className="card"><h2>Patrón por hora del día</h2><HourlyChart hourly={data.hourly} /></section>
+            <section className="card"><h2>Mayores caídas</h2><DropsList drops={data.drops} /></section>
+          </div>
+          <section className="card">
+            <h2>Resumen diario (todo el período)</h2>
+            <DailyTable daily={data.daily} onSelectDay={selectDay} lastDateTime={coverage?.end} />
+          </section>
+        </>
+      )}
+      <div id="chat-slot" />
+    </div>
   )
 }
-
-export default App
