@@ -9,18 +9,18 @@ export default function Filters({ preset, onPreset, startDate, endDate, onStartD
     <div className="filters">
       <div className="preset-buttons">
         {PRESETS.map(({ key, label }) => (
-          <button key={key} type="button" className={preset === key ? 'active' : ''} onClick={() => onPreset(key)}>
+          <button key={key} type="button" className={preset === key ? 'active' : ''} aria-pressed={preset === key} onClick={() => onPreset(key)}>
             {label}
           </button>
         ))}
       </div>
       <label>
         Desde
-        <input type="date" value={startDate} min={minDate} max={maxDate} onChange={(e) => onStartDate(e.target.value)} />
+        <input type="date" value={startDate} min={minDate} max={endDate || maxDate} onChange={(e) => onStartDate(e.target.value)} />
       </label>
       <label>
         Hasta
-        <input type="date" value={endDate} min={minDate} max={maxDate} onChange={(e) => onEndDate(e.target.value)} />
+        <input type="date" value={endDate} min={startDate || minDate} max={maxDate} onChange={(e) => onEndDate(e.target.value)} />
       </label>
       <label>
         Granularidad
