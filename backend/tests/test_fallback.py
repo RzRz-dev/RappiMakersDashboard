@@ -5,6 +5,17 @@ def sample_df():
     idx = pd.date_range("2026-02-01 00:00", periods=4, freq="1h", tz="America/Bogota")
     return pd.DataFrame({"timestamp": idx, "value": [10, 10, 20, 20]})
 
+def multi_day_df():
+    idx = pd.DatetimeIndex([
+        pd.Timestamp("2026-02-01 00:00", tz="America/Bogota"),
+        pd.Timestamp("2026-02-01 01:00", tz="America/Bogota"),
+        pd.Timestamp("2026-02-05 00:00", tz="America/Bogota"),
+        pd.Timestamp("2026-02-05 01:00", tz="America/Bogota"),
+        pd.Timestamp("2026-02-10 00:00", tz="America/Bogota"),
+        pd.Timestamp("2026-02-10 01:00", tz="America/Bogota"),
+    ])
+    return pd.DataFrame({"timestamp": idx, "value": [10, 20, 100, 110, 30, 40]})
+
 def test_maximo_con_cuando():
     r = answer_question("¿Cuál fue el máximo y cuándo?", sample_df())
     assert r["intent"] == "maximo"
@@ -172,3 +183,32 @@ def test_answer_contract():
         r = answer_question(q, sample_df())
         assert set(r) == {"answer", "intent"}
         assert isinstance(r["answer"], str) and isinstance(r["intent"], str)
+
+def test_promedio_dia_existente():
+    r = answer_question("¿Cuál fue el promedio el 5 de febrero de 2026?", multi_day_df())
+    assert r["intent"] == "valor_en_fecha" and "105" in r["answer"] and "05/02/2026" in r["answer"]
+
+def test_promedio_dia_fuera_de_cobertura():
+    r = answer_question("¿Cuál fue el promedio el 15 de febrero de 2026?", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "No hay datos para el 15/02/2026" in r["answer"]
+    assert "52" not in r["answer"]  # global average over multi_day_df is 52, must not leak
+
+def test_hora_exacta_fuera_de_cobertura_no_presenta_cercano():
+    r = answer_question("¿Cuántas tiendas visibles había el 15 de febrero a las 20:00?", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "No hay datos para el 15/02/2026" in r["answer"]
+
+def test_hora_exacta_lejana_en_dia_con_datos():
+    r = answer_question("¿Cuántas tiendas visibles había el 5 de febrero a las 20:00?", multi_day_df())
+    assert r["intent"] == "sin_datos_dia" and "cercano" in r["answer"]
+
+def test_hora_exacta_presente():
+    r = answer_question("¿Cuántas tiendas visibles había el 5 de febrero a las 01:00?", multi_day_df())
+    assert r["intent"] == "valor_en_fecha" and "110" in r["answer"]
+
+def test_dia_filtrado_fuera_de_rango():
+    r = answer_question(
+        "¿Cuál fue el promedio el 10 de febrero?", multi_day_df(),
+        start=pd.Timestamp("2026-02-01 00:00", tz="America/Bogota"),
+        end=pd.Timestamp("2026-02-01 23:59:59", tz="America/Bogota"),
+    )
+    assert r["intent"] == "sin_datos_dia" and "No hay datos para el 10/02/2026" in r["answer"]

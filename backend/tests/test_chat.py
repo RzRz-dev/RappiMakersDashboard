@@ -58,6 +58,14 @@ def test_chat_out_of_scope_never_calls_llm(monkeypatch):
     body = TestClient(create_app(sample_df())).post("/api/chat", json={"question": "Predice qué pasará mañana"}).json()
     assert body["mode"] == "deterministic" and body["intent"] == "fuera_de_alcance"
 
+def test_chat_sin_datos_dia_never_calls_llm(monkeypatch):
+    class ExplodingProvider:
+        def complete(self, question, facts):
+            raise AssertionError("LLM must not be called for sin_datos_dia")
+    monkeypatch.setattr("app.chat.provider_from_env", lambda: ExplodingProvider())
+    body = TestClient(create_app(sample_df())).post("/api/chat", json={"question": "¿Cuál fue el promedio el 15 de febrero de 2026?"}).json()
+    assert body["mode"] == "deterministic" and body["intent"] == "sin_datos_dia"
+
 # --- Numeric guard (fail closed, ordered equality) ---
 
 class StubProvider:

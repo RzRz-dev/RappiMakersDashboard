@@ -59,7 +59,7 @@ def build_facts(df, start=None, end=None) -> dict:
 
 def answer_chat(question, df, start=None, end=None) -> dict:
     fb = answer_question(question, df, start, end)
-    if fb["intent"] in ("sin_datos", "fuera_de_alcance"):
+    if fb["intent"] in ("sin_datos", "sin_datos_dia", "fuera_de_alcance"):
         return {"answer": fb["answer"], "mode": "deterministic", "intent": fb["intent"]}
     try:
         # Any provider/config failure falls back to the deterministic draft.
