@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchDashboard, fmtDateTime, bogotaDateKey, dayStartISO, dayEndISO } from './api'
+import { fetchDashboard, fmtDateTime, bogotaDateKey, dayStartISO, dayEndISO, presetRange } from './api'
 import Filters from './components/Filters'
 import KpiCards from './components/KpiCards'
 import MainChart from './components/MainChart'
@@ -22,32 +22,25 @@ export default function App() {
     const ctrl = new AbortController()
     setLoading(true); setError(null)
     fetchDashboard({ startISO, endISO, granularity }, ctrl.signal)
-      .then((d) => { setData(d); setCoverage((prev) => prev ?? d.coverage) })
+      .then((d) => { setData(d); setCoverage(d.coverage) })
       .catch((e) => { if (e.name !== 'AbortError') setError(e.message) })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
   }, [startISO, endISO, granularity, reload])
 
   const minDate = coverage ? bogotaDateKey(coverage.start) : undefined
   const maxDate = coverage ? bogotaDateKey(coverage.end) : undefined
-  const startDate = startISO ? bogotaDateKey(startISO) : minDate
-  const endDate = endISO ? bogotaDateKey(endISO) : maxDate
+  const startDate = startISO ? bogotaDateKey(startISO) : (minDate ?? '')
+  const endDate = endISO ? bogotaDateKey(endISO) : (maxDate ?? '')
 
   function applyPreset(key) {
-    setPreset(key)
     if (!coverage) return
-    if (key === 'todo') { setStartISO(null); setEndISO(null) }
-    if (key === 'ultimo') {
-      const d = bogotaDateKey(coverage.end)
-      setStartISO(dayStartISO(d)); setEndISO(dayEndISO(d))
-    }
-    if (key === '24h') {
-      setStartISO(new Date(new Date(coverage.end).getTime() - 24 * 3600e3).toISOString())
-      setEndISO(coverage.end)
-    }
+    setPreset(key)
+    const range = presetRange(key, coverage)
+    setStartISO(range.startISO); setEndISO(range.endISO)
   }
-  function handleStartDate(dateKey) { setPreset('custom'); setStartISO(dayStartISO(dateKey)) }
-  function handleEndDate(dateKey) { setPreset('custom'); setEndISO(dayEndISO(dateKey)) }
+  function handleStartDate(dateKey) { setPreset('custom'); setStartISO(dateKey === '' ? null : dayStartISO(dateKey)) }
+  function handleEndDate(dateKey) { setPreset('custom'); setEndISO(dateKey === '' ? null : dayEndISO(dateKey)) }
   function selectDay(dateKey) { setPreset('custom'); setStartISO(dayStartISO(dateKey)); setEndISO(dayEndISO(dateKey)) }
   const isEmpty = data && data.range.count === 0
 
@@ -63,11 +56,12 @@ export default function App() {
         onStartDate={handleStartDate} onEndDate={handleEndDate}
         granularity={granularity} onGranularity={setGranularity} minDate={minDate} maxDate={maxDate} />
 
-      {error && <div className="error-card">No se pudieron cargar los datos ({error}). <button onClick={() => setReload((r) => r + 1)}>Reintentar</button></div>}
+      {error && <div className="error-card">No se pudieron cargar los datos ({error}). <button type="button" onClick={() => setReload((r) => r + 1)}>Reintentar</button></div>}
       {loading && !data && <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>}
-      {isEmpty && <p className="empty-card">Sin datos en el rango seleccionado. Ajusta las fechas para ver resultados.</p>}
+      {isEmpty && !error && <p className="empty-card">Sin datos en el rango seleccionado. Ajusta las fechas para ver resultados.</p>}
+      {loading && data && <p aria-live="polite" className="updating">Actualizando…</p>}
 
-      {data && !isEmpty && (
+      {data && !isEmpty && !error && (
         <>
           <KpiCards range={data.range} />
           <section className="card">

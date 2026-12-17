@@ -5,7 +5,7 @@ export default function HourlyChart({ hourly }) {
   const data = (hourly ?? []).filter((h) => h.average != null)
   if (data.length === 0) return <p className="empty">Sin datos para graficar en este rango.</p>
   return (
-    <div className="chart-box">
+    <div className="chart-box" role="img" aria-label="Gráfico de promedio por hora del día">
       <ResponsiveContainer width="100%" height={260}>
         <BarChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
           <CartesianGrid strokeDasharray="3 3" />

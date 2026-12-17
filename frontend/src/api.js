@@ -15,6 +15,21 @@ export function bogotaDateKey(iso) {
 }
 export function dayStartISO(dateKey) { return `${dateKey}T00:00:00-05:00` }
 export function dayEndISO(dateKey) { return `${dateKey}T23:59:59-05:00` }
+export function presetRange(key, coverage) {
+  if (!coverage) return { startISO: null, endISO: null }
+  if (key === 'todo') return { startISO: null, endISO: null }
+  if (key === 'ultimo') {
+    const d = bogotaDateKey(coverage.end)
+    return { startISO: dayStartISO(d), endISO: dayEndISO(d) }
+  }
+  if (key === '24h') {
+    return {
+      startISO: new Date(new Date(coverage.end).getTime() - 24 * 3600e3).toISOString(),
+      endISO: coverage.end,
+    }
+  }
+  return { startISO: null, endISO: null }
+}
 
 const NETWORK_ERROR_MESSAGE = 'No se pudo contactar el servidor. Revisa tu conexión e inténtalo de nuevo.'
 

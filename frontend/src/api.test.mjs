@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtNum, fmtPct, fmtDateTime, bogotaDateKey, dayStartISO, dayEndISO } from './api.js'
+import { fmtNum, fmtPct, fmtDateTime, bogotaDateKey, dayStartISO, dayEndISO, presetRange } from './api.js'
 
 test('fmtNum returns em dash for null', () => {
   assert.equal(fmtNum(null), '—')
@@ -46,4 +46,29 @@ test('dayStartISO builds start-of-day ISO with -05:00 offset', () => {
 
 test('dayEndISO builds end-of-day ISO with -05:00 offset', () => {
   assert.equal(dayEndISO('2026-02-05'), '2026-02-05T23:59:59-05:00')
+})
+
+const coverage = { start: '2026-02-01T06:11:20-05:00', end: '2026-02-11T15:00:00-05:00', total_points: 67141 }
+
+test('presetRange todo returns unbounded range', () => {
+  assert.deepEqual(presetRange('todo', coverage), { startISO: null, endISO: null })
+})
+
+test('presetRange ultimo returns day bounds of coverage end', () => {
+  assert.deepEqual(presetRange('ultimo', coverage), {
+    startISO: '2026-02-11T00:00:00-05:00',
+    endISO: '2026-02-11T23:59:59-05:00',
+  })
+})
+
+test('presetRange 24h ends at coverage end and starts 24h earlier', () => {
+  const range = presetRange('24h', coverage)
+  assert.equal(range.endISO, coverage.end)
+  assert.equal(new Date(range.startISO).getTime(), new Date(coverage.end).getTime() - 24 * 3600e3)
+})
+
+test('presetRange with null coverage returns unbounded range', () => {
+  assert.deepEqual(presetRange('todo', null), { startISO: null, endISO: null })
+  assert.deepEqual(presetRange('ultimo', null), { startISO: null, endISO: null })
+  assert.deepEqual(presetRange('24h', null), { startISO: null, endISO: null })
 })

@@ -9,13 +9,13 @@ export default function DailyTable({ daily, onSelectDay, lastDateTime }) {
       <table>
         <thead>
           <tr>
-            <th>Fecha</th>
-            <th>Puntos</th>
-            <th>Promedio</th>
-            <th>Mediana</th>
-            <th>Máximo</th>
-            <th>Mínimo</th>
-            <th />
+            <th scope="col">Fecha</th>
+            <th scope="col">Puntos</th>
+            <th scope="col">Promedio</th>
+            <th scope="col">Mediana</th>
+            <th scope="col">Máximo</th>
+            <th scope="col">Mínimo</th>
+            <th scope="col" />
           </tr>
         </thead>
         <tbody>
@@ -28,7 +28,7 @@ export default function DailyTable({ daily, onSelectDay, lastDateTime }) {
               <td>{fmtNum(row.max_value)}</td>
               <td>{fmtNum(row.min_value)}</td>
               <td>
-                <button type="button" onClick={() => onSelectDay(row.date)}>Ver día</button>
+                <button type="button" aria-label={`Ver día ${row.date}`} onClick={() => onSelectDay(row.date)}>Ver día</button>
               </td>
             </tr>
           ))}
