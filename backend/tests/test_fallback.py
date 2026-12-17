@@ -1,5 +1,5 @@
 import pandas as pd
-from app.fallback import answer_question
+from app.fallback import answer_question, find_dates, find_time, normalize
 
 def sample_df():
     idx = pd.date_range("2026-02-01 00:00", periods=4, freq="1h", tz="America/Bogota")
@@ -51,3 +51,124 @@ def test_comparacion_usa_rango_filtrado():
         end=pd.Timestamp("2026-02-01 23:59:59", tz="America/Bogota"),
     )
     assert r["intent"] == "comparacion" and "No hay datos suficientes" in r["answer"]
+
+def test_invalid_calendar_dates_do_not_crash():
+    for q in ("¿Cuántas tiendas había el 31 de febrero?",
+              "¿Cuántas tiendas había el 2026-02-31?",
+              "¿Cuántas tiendas había el 2026-13-01?"):
+        r = answer_question(q, sample_df())
+        assert isinstance(r["answer"], str) and isinstance(r["intent"], str)
+    assert find_dates("el 31 de febrero y 2026-02-31 y 2026-13-01 y el 1 de febrero") == [
+        pd.Timestamp("2026-02-01", tz="America/Bogota")]
+
+def test_mejor_hora_del_dia_es_patron_horario():
+    r = answer_question("¿Cuál es la mejor hora del día?", sample_df())
+    assert r["intent"] == "patron_horario" and "02:00" in r["answer"]
+
+def test_a_que_hora_mayor_promedio_es_patron_horario():
+    r = answer_question("¿A qué hora hay mayor promedio?", sample_df())
+    assert r["intent"] == "patron_horario"
+
+def test_minimo_ahora_no_es_patron_horario():
+    r = answer_question("¿cuál es el mínimo ahora?", sample_df())
+    assert r["intent"] == "minimo" and "10" in r["answer"]
+
+def test_mediana_mayor_no_es_mejor_dia():
+    r = answer_question("¿cuál es la mediana mayor del rango?", sample_df())
+    assert r["intent"] == "mediana" and "15" in r["answer"]
+
+def test_inmediatamente_no_es_promedio():
+    r = answer_question("dime el valor inmediatamente", sample_df())
+    assert r["intent"] == "fuera_de_alcance"
+
+def test_promedio_mas_bajo_no_es_tendencia():
+    r = answer_question("¿cuál es el promedio más bajo?", sample_df())
+    assert r["intent"] == "promedio" and "15" in r["answer"]
+
+def test_valor_en_fecha_a_las_ocho():
+    idx = pd.date_range("2026-02-01 08:00", periods=1, freq="1h", tz="America/Bogota")
+    df = pd.DataFrame({"timestamp": idx, "value": [33]})
+    r = answer_question("¿Cuántas tiendas había el 1 de febrero a las ocho?", df)
+    assert r["intent"] == "valor_en_fecha" and "33" in r["answer"] and "08:00" in r["answer"]
+
+def test_hora_invalida_25_no_fabrica_hora():
+    r = answer_question("¿Cuántas tiendas había el 1 de febrero a las 25:00?", sample_df())
+    assert r["intent"] == "valor_en_fecha" and "25:00" not in r["answer"]
+
+def test_find_time_invalid_returns_none():
+    assert find_time(normalize("a las 25:00")) is None
+    assert find_time(normalize("a las 13 pm")) is None
+    assert find_time(normalize("13 de la noche")) is None
+    assert find_time(normalize("a las 02:75")) is None
+    assert find_time(normalize("sin hora")) is None
+    assert find_time(normalize("a las ocho")) == (8, 0)
+    assert find_time(normalize("a las 12 am")) == (0, 0)
+    assert find_time(normalize("a las 12 pm")) == (12, 0)
+
+def test_valor_por_region_fuera_de_alcance():
+    r = answer_question("valor por región el 1 de febrero", sample_df())
+    assert r["intent"] == "fuera_de_alcance" and "agregada nacional" in r["answer"]
+
+def test_comparacion_base_cero_no_calculable():
+    idx = pd.date_range("2026-02-01 00:00", periods=48, freq="1h", tz="America/Bogota")
+    df = pd.DataFrame({"timestamp": idx, "value": [0] * 24 + [10] * 24})
+    r = answer_question("Compara el 1 de febrero con el 2 de febrero", df)
+    assert r["intent"] == "comparacion" and "diferencia no calculable (promedio base 0)" in r["answer"]
+
+def test_comparacion_cero_cero_es_cero():
+    idx = pd.date_range("2026-02-01 00:00", periods=48, freq="1h", tz="America/Bogota")
+    df = pd.DataFrame({"timestamp": idx, "value": [0] * 48})
+    r = answer_question("Compara el 1 de febrero con el 2 de febrero", df)
+    assert r["intent"] == "comparacion" and "0,0 %" in r["answer"]
+
+def test_find_dates_default_year_from_df():
+    idx = pd.date_range("2025-02-01 00:00", periods=2, freq="1h", tz="America/Bogota")
+    df = pd.DataFrame({"timestamp": idx, "value": [5, 15]})
+    r = answer_question("¿Cuántas tiendas había el 1 de febrero?", df)
+    assert r["intent"] == "valor_en_fecha" and "01/02/2025" in r["answer"]
+
+def test_caidas():
+    idx = pd.date_range("2026-02-01 00:00", periods=5, freq="1min", tz="America/Bogota")
+    df = pd.DataFrame({"timestamp": idx, "value": [100, 100, 50, 80, 60]})
+    r = answer_question("¿cuáles fueron las mayores caídas?", df)
+    assert r["intent"] == "caidas" and "50" in r["answer"]
+
+def test_tendencia():
+    r = answer_question("¿cuál es la tendencia?", sample_df())
+    assert r["intent"] == "tendencia" and "al alza" in r["answer"]
+
+def test_mediana():
+    r = answer_question("¿cuál es la mediana?", sample_df())
+    assert r["intent"] == "mediana" and "15" in r["answer"]
+
+def test_minimo():
+    r = answer_question("¿cuál fue el mínimo?", sample_df())
+    assert r["intent"] == "minimo" and "10" in r["answer"] and "01/02/2026" in r["answer"]
+
+def test_cobertura():
+    r = answer_question("¿cuántos datos hay?", sample_df())
+    assert r["intent"] == "cobertura" and "4 puntos" in r["answer"]
+
+def test_sin_datos():
+    empty = sample_df().iloc[0:0]
+    r = answer_question("¿cuál es el promedio?", empty)
+    assert r["intent"] == "sin_datos"
+    r = answer_question("¿cuál es el promedio?", sample_df(),
+                        start=pd.Timestamp("2027-01-01", tz="America/Bogota"))
+    assert r["intent"] == "sin_datos"
+
+def test_patron_horario():
+    r = answer_question("¿cuál es la mejor hora?", sample_df())
+    assert r["intent"] == "patron_horario" and "02:00" in r["answer"]
+
+def test_answer_contract():
+    questions = [
+        "¿Cuál fue el máximo y cuándo?", "¿cuál es la mediana?",
+        "¿cuáles fueron las mayores caídas?", "¿cuál es la tendencia?",
+        "valor por región el 1 de febrero", "¿cuántas tiendas había el 31 de febrero?",
+        "dime el valor inmediatamente", "hola",
+    ]
+    for q in questions:
+        r = answer_question(q, sample_df())
+        assert set(r) == {"answer", "intent"}
+        assert isinstance(r["answer"], str) and isinstance(r["intent"], str)
