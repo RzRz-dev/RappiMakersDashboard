@@ -24,8 +24,8 @@ export default function ChatPanel({ startISO, endISO }) {
     try {
       const r = await postChat({ question: q, start: startISO, end: endISO })
       setMessages((m) => [...m, { role: 'assistant', text: r.answer, mode: r.mode }])
-    } catch {
-      setMessages((m) => [...m, { role: 'assistant', text: 'No pude contactar el servidor. Revisa tu conexión e inténtalo de nuevo.', mode: 'error' }])
+    } catch (e) {
+      setMessages((m) => [...m, { role: 'assistant', text: e?.message || 'No pude contactar el servidor. Revisa tu conexión e inténtalo de nuevo.', mode: 'error' }])
     } finally {
       setSending(false)
     }
@@ -40,7 +40,7 @@ export default function ChatPanel({ startISO, endISO }) {
           <button key={ex} type="button" className="chip" disabled={sending} onClick={() => submit(ex)}>{ex}</button>
         ))}
       </div>
-      <div className="messages">
+      <div className="messages" role="log" aria-label="Conversación">
         {messages.length === 0 && <p className="empty">Aún no hay preguntas. Toca un ejemplo o escribe la tuya.</p>}
         {messages.map((m, i) => (
           <div key={i} className={`msg msg-${m.role}`}>

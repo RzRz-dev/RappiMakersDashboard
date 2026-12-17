@@ -1,14 +1,14 @@
 :root {
-  --red: #ff441f; --pink: #ff0055; --ink: #1f2430; --muted: #5b6472;
+  --red: #d9360d; --pink: #cc0033; --ink: #1f2430; --muted: #5b6472;
   --bg: #fff6f1; --card: #ffffff; --teal: #0f766e; --line: #f0ddd3;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
 .app { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 18px; }
-.header { background: linear-gradient(90deg, var(--red), var(--pink)); color: #fff; border-radius: 24px; padding: 26px 28px; box-shadow: 0 10px 28px rgba(255, 68, 31, .35); }
+.header { background: linear-gradient(90deg, var(--red), var(--pink)); color: #fff; border-radius: 24px; padding: 26px 28px; box-shadow: 0 10px 28px rgba(217, 54, 13, .35); }
 .header h1 { margin: 0 0 6px; font-size: 30px; }
 .header p { margin: 2px 0; }
-.header .coverage { opacity: .92; font-size: 14px; }
+.header .coverage { font-size: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; box-shadow: 0 4px 16px rgba(31, 36, 48, .06); }
 .card h2 { margin: 0 0 12px; font-size: 19px; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px 20px; }
@@ -17,17 +17,16 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 button { cursor: pointer; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: #fff; font-weight: 600; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
-.preset-row, .preset-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-.preset-row button, .preset-buttons button { background: #ffe9e1; color: #8f260b; }
-.preset-row button.active, .preset-buttons button.active { background: var(--red); color: #fff; }
-.kpi-grid, .kpi-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
-.kpi, .kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
-.kpi .label, .kpi-card .kpi-label { display: block; font-size: 13px; color: var(--muted); }
-.kpi .value, .kpi-card .kpi-value { display: block; font-size: 24px; font-weight: 800; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
-.kpi .sub, .kpi-card .kpi-sublabel { display: block; font-size: 12px; color: var(--muted); }
+.preset-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.preset-buttons button { background: #ffe9e1; color: #8f260b; }
+.preset-buttons button.active { background: var(--red); color: #fff; }
+.kpi-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+.kpi-card .kpi-label { display: block; font-size: 13px; color: var(--muted); }
+.kpi-card .kpi-value { display: block; font-size: 24px; font-weight: 800; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.kpi-card .kpi-sublabel { display: block; font-size: 12px; color: var(--muted); }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .chart-box { width: 100%; }
-.table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; font-variant-numeric: tabular-nums; }
 .empty, .hint { color: var(--muted); }
@@ -51,5 +50,5 @@ th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: le
 .thinking { color: var(--muted); font-style: italic; }
 .chat-form { display: flex; gap: 10px; }
 .chat-form input { flex: 1; }
-@media (max-width: 900px) { .kpi-grid, .kpi-cards { grid-template-columns: repeat(3, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .kpi-grid, .kpi-cards { grid-template-columns: repeat(2, 1fr); } .header h1 { font-size: 24px; } }
+@media (max-width: 900px) { .kpi-cards { grid-template-columns: repeat(3, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .kpi-cards { grid-template-columns: repeat(2, 1fr); } .header h1 { font-size: 24px; } }
