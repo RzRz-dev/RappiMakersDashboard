@@ -6,8 +6,6 @@ Dashboard web + chat en español para explorar la disponibilidad de tiendas Rapp
 
 **Repositorio:** <https://github.com/RzRz-dev/RappiMakersDashboard> · rama de trabajo y despliegue: `feat/rappi-dashboard`
 
-> En Render free el servicio duerme tras 15 min de inactividad; el primer request puede tardar ~1 min en despertar.
-
 ## 1. Qué es y funcionalidades
 
 Aplicación de una página (servida desde un único contenedor en producción): el frontend (React) consume la API de FastAPI en el mismo origen y todo el texto está en español (`es-CO`, zona horaria `America/Bogota`).
@@ -114,18 +112,30 @@ npm run dev   # http://localhost:5173; proxy de /api y /health a localhost:8000
 
 ```bash
 # Desde la raíz, con las dependencias de backend/requirements-dev.txt instaladas
-pytest backend/tests -q     # 102 passed
+pytest backend/tests -q
 
 cd frontend
-npm test                    # 15 tests (node --test src/api.test.mjs)
-npm run build               # build de producción con Vite
+npm test
+npm run build
 ```
 
 `backend/conftest.py` existe para que `pytest` resuelva los imports `app.*` desde la raíz. Dependencias: `backend/requirements.txt` (FastAPI, Uvicorn, pandas, httpx); `requirements-dev.txt` añade pytest; `requirements.lock` fija las versiones que instala la imagen Docker.
 
 ## 5. Variables de entorno
 
-`.env.example` es la plantilla. La app lee variables del entorno del proceso (no carga `.env` automáticamente): en local puedes exportarlas o usar `uvicorn --env-file .env`; en Render se configuran en el panel del servicio.
+`.env.example` es la plantilla. La app **no carga `.env` automáticamente**: lee variables del entorno del proceso. Tanto `.env` como `backend/.env` están en `.gitignore`. En Render, las variables se configuran en el panel **Environment** del servicio.
+
+```bash
+# Docker (desde la raíz; copiar es opcional, luego editar .env)
+cp .env.example .env
+docker run --rm --env-file .env -p 8000:8000 rappi-dashboard
+
+# Modo dev (desde la raíz)
+cp .env.example backend/.env
+cd backend
+uvicorn app.main:app --port 8000 --env-file .env
+# o exporta las variables a mano antes de lanzar uvicorn
+```
 
 | Variable | Obligatoria | Default / ejemplo | Uso |
 |---|---|---|---|
@@ -149,7 +159,7 @@ LLM_TIMEOUT_SECONDS=20
 DATA_PATH=
 ```
 
-Cualquier proveedor compatible con OpenAI (`/chat/completions`) sirve cambiando solo las variables: Gemini free tier, Groq, OpenRouter, OpenAI u Ollama local. La clave nunca se versiona (`.env` está en `.gitignore`), nunca llega al navegador y se configura en el entorno del host (en Render, en el dashboard de Environment). Los cambios de variables en Render requieren redeploy.
+Cualquier proveedor compatible con OpenAI (`/chat/completions`) sirve cambiando solo las variables: Gemini free tier, Groq, OpenRouter, OpenAI u Ollama local. La clave nunca se versiona (`.env` y `backend/.env` están en `.gitignore`), nunca llega al navegador y se configura en el entorno del host.
 
 ## 6. API
 
@@ -179,6 +189,7 @@ Todo es JSON y se sirve en el mismo origen que la UI. `start`/`end` aceptan ISO 
 
 - `daily` siempre cubre todo el dataset (se precalcula al arranque); `range`, `series`, `hourly` y `drops` se filtran por `start`/`end`.
 - `hourly` siempre trae 24 entradas (`average: null` si esa hora no tiene datos); `drops` trae hasta 5. Con rango vacío, `range` devuelve `count: 0` y valores `null`, y las listas quedan vacías salvo `hourly` (24 entradas nulas) y `daily`.
+- **Errores 422:** `granularity` fuera de `1min|5min|1h`; `start`/`end` con fecha inválida o vacía; `start > end`.
 
 ### `POST /api/chat`
 
@@ -191,7 +202,7 @@ curl -s -X POST https://mira-dashboard-mebl.onrender.com/api/chat \
   -d '{"question":"¿Cuál fue el máximo y cuándo?"}'
 ```
 
-**Errores 422:** granularidad fuera de `1min|5min|1h`; `start`/`end` con fecha inválida o vacía; `start > end`; `question` ausente, vacía, solo espacios o de más de 1000 caracteres (se aplica `strip` y se rechaza si queda vacía).
+**Errores 422:** `start`/`end` con fecha inválida o vacía; `start > end`; `question` ausente, vacía, solo espacios o de más de 1000 caracteres (se aplica `strip` y se rechaza si queda vacía).
 
 ## 7. Despliegue
 
