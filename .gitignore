@@ -3,3 +3,7 @@ __pycache__/
 node_modules/
 frontend/dist/
 .env
+.venv/
+venv/
+.env.*
+!.env.example
