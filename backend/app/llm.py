@@ -1,3 +1,5 @@
+import json
+import math
 import os
 import httpx
 
@@ -19,9 +21,10 @@ class OpenAICompatibleProvider:
         payload = {
             "model": self.model,
             "temperature": 0.2,
+            "max_tokens": 400,
             "messages": [
                 {"role": "system", "content": "Eres un asistente de datos de disponibilidad de tiendas Rappi. Responde en español, breve y claro. Usa SOLO los hechos JSON entregados; no inventes cifras ni fechas. Si un dato no está en los hechos, dilo. Si los hechos incluyen respuesta_borrador, reescribe esa respuesta con otra redacción breve en español preservando exactamente todas las cifras, fechas y nombres; no agregues datos nuevos."},
-                {"role": "user", "content": f"Pregunta: {question}\nHechos calculados: {facts}"},
+                {"role": "user", "content": f"Pregunta: {json.dumps(question, ensure_ascii=False)}\nHechos calculados: {json.dumps(facts, ensure_ascii=False, default=str)}"},
             ],
         }
         try:
@@ -29,15 +32,17 @@ class OpenAICompatibleProvider:
                 resp = client.post(f"{self.base_url}/chat/completions",
                                    headers={"Authorization": f"Bearer {self.api_key}"}, json=payload)
         except httpx.HTTPError as exc:
-            raise ProviderError(str(exc)) from exc
+            raise ProviderError(f"{exc} ({self.provider_name})") from exc
         if resp.status_code >= 400:
-            raise ProviderError(f"HTTP {resp.status_code}")
+            raise ProviderError(f"HTTP {resp.status_code} ({self.provider_name})")
         try:
             content = resp.json()["choices"][0]["message"]["content"].strip()
         except Exception as exc:
-            raise ProviderError("Respuesta de proveedor inválida") from exc
+            raise ProviderError(f"Respuesta de proveedor inválida ({self.provider_name})") from exc
         if not content:
-            raise ProviderError("Respuesta vacía del proveedor")
+            raise ProviderError(f"Respuesta vacía del proveedor ({self.provider_name})")
+        if len(content) > 4000:
+            raise ProviderError(f"Respuesta demasiado larga ({self.provider_name})")
         return content
 
 def provider_from_env():
@@ -46,6 +51,12 @@ def provider_from_env():
     base = os.getenv("LLM_BASE_URL", "").strip()
     if not (key and model and base):
         return None
+    try:
+        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "8"))
+    except (TypeError, ValueError):
+        timeout = 8.0
+    if not math.isfinite(timeout) or timeout <= 0:
+        timeout = 8.0
     return OpenAICompatibleProvider(base, key, model,
         provider_name=os.getenv("LLM_PROVIDER_NAME", "LLM"),
-        timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "8")))
+        timeout=timeout)
