@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
 from app.etl import load_tidy_csv
 from app.chat import ChatRequest, ChatResponse, answer_chat
 from app.stats import RULES, coerce_ts, filter_range, range_stats, resample_series, hourly_profile, daily_summary, biggest_drops
@@ -62,6 +63,10 @@ def create_app(df=None):
         if s is not None and e is not None and s > e:
             raise HTTPException(status_code=422, detail="start debe ser <= end")
         return answer_chat(req.question, data, s, e)
+
+    static_dir = Path(__file__).resolve().parents[1] / "static"
+    if static_dir.exists():
+        app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
 
     return app
 
