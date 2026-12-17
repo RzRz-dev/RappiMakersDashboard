@@ -17,6 +17,11 @@ class OpenAICompatibleProvider:
         self.timeout = timeout
         self.transport = transport
 
+    def _redact(self, text: str, limit: int) -> str:
+        if self.api_key:
+            text = text.replace(self.api_key, "***")
+        return text[:limit]
+
     def complete(self, question: str, facts: dict) -> str:
         payload = {
             "model": self.model,
@@ -34,16 +39,12 @@ class OpenAICompatibleProvider:
         except httpx.HTTPError as exc:
             raise ProviderError(f"{exc} ({self.provider_name})") from exc
         if resp.status_code >= 400:
-            body = resp.text[:300]
-            if self.api_key:
-                body = body.replace(self.api_key, "***")
+            body = self._redact(resp.text, 300)
             raise ProviderError(f"HTTP {resp.status_code}: {body} ({self.provider_name})")
         try:
             content = resp.json()["choices"][0]["message"]["content"].strip()
         except Exception as exc:
-            snippet = resp.text[:200]
-            if self.api_key:
-                snippet = snippet.replace(self.api_key, "***")
+            snippet = self._redact(resp.text, 200)
             raise ProviderError(f"Respuesta de proveedor inválida: {snippet} ({self.provider_name})") from exc
         if not content:
             raise ProviderError(f"Respuesta vacía del proveedor ({self.provider_name})")

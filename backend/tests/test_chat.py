@@ -162,14 +162,34 @@ def test_llm_payload_uses_max_tokens_1500_and_format_instruction():
 
 def test_provider_http_error_includes_status_and_redacted_body():
     def handler(request):
-        return httpx.Response(401, json={"error": "API key not valid"})
+        return httpx.Response(401, json={"error": "invalid key test-key-secret"})
     provider = OpenAICompatibleProvider("https://llm.example.com/v1", "test-key-secret", "fake-model",
                                         transport=httpx.MockTransport(handler))
     with pytest.raises(ProviderError) as excinfo:
         provider.complete("¿pregunta?", {"a": 1})
     msg = str(excinfo.value)
-    assert "HTTP 401" in msg and "API key not valid" in msg
+    assert "HTTP 401" in msg and "invalid key" in msg and "***" in msg
     assert "test-key-secret" not in msg
+
+def test_provider_redacts_before_truncating_snippets():
+    key = "test-key-secret"
+    def http_handler(request):
+        return httpx.Response(401, content="x" * 295 + key + " tail")
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", key, "fake-model",
+                                        transport=httpx.MockTransport(http_handler))
+    with pytest.raises(ProviderError) as excinfo:
+        provider.complete("¿pregunta?", {"a": 1})
+    msg = str(excinfo.value)
+    assert "HTTP 401" in msg and "***" in msg and "test-" not in msg
+
+    def json_handler(request):
+        return httpx.Response(200, content="x" * 195 + key + " tail", headers={"Content-Type": "application/json"})
+    provider = OpenAICompatibleProvider("https://llm.example.com/v1", key, "fake-model",
+                                        transport=httpx.MockTransport(json_handler))
+    with pytest.raises(ProviderError) as excinfo:
+        provider.complete("¿pregunta?", {"a": 1})
+    msg = str(excinfo.value)
+    assert "Respuesta de proveedor inválida" in msg and "***" in msg and "test-" not in msg
 
 def test_provider_error_redacts_api_key_echoed_in_body():
     def handler(request):
