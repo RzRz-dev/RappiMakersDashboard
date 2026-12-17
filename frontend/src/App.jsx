@@ -6,6 +6,7 @@ import MainChart from './components/MainChart'
 import HourlyChart from './components/HourlyChart'
 import DailyTable from './components/DailyTable'
 import DropsList from './components/DropsList'
+import ChatPanel from './components/ChatPanel'
 
 export default function App() {
   const [data, setData] = useState(null)
@@ -78,7 +79,7 @@ export default function App() {
           </section>
         </>
       )}
-      <div id="chat-slot" />
+      <ChatPanel startISO={startISO} endISO={endISO} />
     </div>
   )
 }
