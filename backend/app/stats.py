@@ -1,15 +1,19 @@
 import pandas as pd
 
+TZ = "America/Bogota"
+
 RULES = {"1min": "1min", "5min": "5min", "1h": "1h"}
 
-def _coerce_ts(ts):
+def coerce_ts(ts):
     """Normalize str/datetime/Timestamp to tz-aware America/Bogota; None stays None."""
     if ts is None:
         return None
     ts = pd.Timestamp(ts)
     if ts.tzinfo is None:
-        return ts.tz_localize("America/Bogota")
-    return ts.tz_convert("America/Bogota")
+        return ts.tz_localize(TZ)
+    return ts.tz_convert(TZ)
+
+_coerce_ts = coerce_ts
 
 def filter_range(df, start=None, end=None):
     out = df

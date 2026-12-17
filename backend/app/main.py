@@ -3,28 +3,35 @@ from pathlib import Path
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from app.etl import load_tidy_csv
-from app.stats import RULES, filter_range, range_stats, resample_series, hourly_profile, daily_summary, biggest_drops
+from app.stats import RULES, coerce_ts, filter_range, range_stats, resample_series, hourly_profile, daily_summary, biggest_drops
 
 DATA_PATH_DEFAULT = Path(__file__).resolve().parents[1] / "data" / "series.csv"
-EMPTY_DF = pd.DataFrame({"timestamp": pd.Series(dtype="datetime64[ns, America/Bogota]"), "value": pd.Series(dtype="int64")})
 
 def _load_default_df():
     path = os.getenv("DATA_PATH") or str(DATA_PATH_DEFAULT)
-    return load_tidy_csv(path) if Path(path).exists() else EMPTY_DF
+    if not Path(path).exists():
+        raise FileNotFoundError(f"DATA_PATH no existe: {path}")
+    return load_tidy_csv(path)
 
 def _parse_ts(value):
     if value is None:
         return None
     try:
-        ts = pd.Timestamp(value)
+        ts = coerce_ts(value)
     except Exception:
         raise HTTPException(status_code=422, detail=f"Fecha inválida: {value}")
-    if ts.tzinfo is None:
-        ts = ts.tz_localize("America/Bogota")
-    return ts.tz_convert("America/Bogota")
+    if pd.isna(ts):
+        raise HTTPException(status_code=422, detail="Fecha inválida: valor vacío o NaT")
+    return ts
 
 def create_app(df=None):
-    data = _load_default_df() if df is None else df
+    data = (_load_default_df() if df is None else df).sort_values("timestamp").reset_index(drop=True)
+    daily_full = daily_summary(data)
+    coverage = {
+        "start": data["timestamp"].iloc[0].isoformat() if len(data) else None,
+        "end": data["timestamp"].iloc[-1].isoformat() if len(data) else None,
+        "total_points": int(len(data)),
+    }
     app = FastAPI(title="Rappi Availability API")
 
     @app.get("/health")
@@ -40,15 +47,11 @@ def create_app(df=None):
             raise HTTPException(status_code=422, detail="start debe ser <= end")
         filtered = filter_range(data, s, e)
         return {
-            "coverage": {
-                "start": data["timestamp"].iloc[0].isoformat() if len(data) else None,
-                "end": data["timestamp"].iloc[-1].isoformat() if len(data) else None,
-                "total_points": int(len(data)),
-            },
+            "coverage": coverage,
             "range": range_stats(filtered),
             "series": resample_series(filtered, granularity),
             "hourly": hourly_profile(filtered),
-            "daily": daily_summary(data),
+            "daily": daily_full,
             "drops": biggest_drops(filtered, n=5),
         }
 
