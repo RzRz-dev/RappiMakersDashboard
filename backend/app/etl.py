@@ -1,6 +1,7 @@
-import csv, re
+import csv
+import re
 from datetime import datetime
-from pathlib import Path
+
 import pandas as pd
 
 TS_FMT = "%a %b %d %Y %H:%M:%S GMT%z"
@@ -12,15 +13,39 @@ def parse_header_timestamp(s: str) -> datetime:
 
 def read_wide_csv(path) -> dict[datetime, int]:
     out = {}
+    seen = set()
     with open(path, newline="", encoding="utf-8", errors="replace") as fh:
         reader = csv.reader(fh)
-        header = next(reader)
-        stamps = [parse_header_timestamp(c) for c in header[4:] if c.strip()]
-        row = next(reader)
-        for ts, raw in zip(stamps, row[4:]):
+        header = next(reader, None)
+        if header is None:
+            raise ValueError(f"{path}: empty file (no header row)")
+        row = next(reader, None)
+        if row is None:
+            raise ValueError(f"{path}: missing data row (header only)")
+        if next(reader, None) is not None:
+            raise ValueError(f"{path}: unexpected second data row")
+        if len(row) != len(header):
+            raise ValueError(
+                f"{path}: data row length {len(row)} != header length {len(header)}"
+            )
+        for header_cell, raw in zip(header[4:], row[4:]):
+            if header_cell.strip() == "":
+                continue
+            ts = parse_header_timestamp(header_cell)
+            if ts in seen:
+                raise ValueError(f"{path}: duplicate timestamp {ts} within file")
+            seen.add(ts)
             if raw.strip() == "":
                 continue
-            out[ts] = int(float(raw))
+            try:
+                value = float(raw)
+            except ValueError:
+                raise ValueError(
+                    f"{path}: non-numeric value {raw!r} for {ts}"
+                ) from None
+            if not value.is_integer():
+                raise ValueError(f"{path}: non-integral value {raw!r} for {ts}")
+            out[ts] = int(value)
     return out
 
 def build_tidy_df(paths) -> pd.DataFrame:
