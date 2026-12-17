@@ -2,12 +2,21 @@ import pandas as pd
 
 RULES = {"1min": "1min", "5min": "5min", "1h": "1h"}
 
+def _coerce_ts(ts):
+    """Normalize str/datetime/Timestamp to tz-aware America/Bogota; None stays None."""
+    if ts is None:
+        return None
+    ts = pd.Timestamp(ts)
+    if ts.tzinfo is None:
+        return ts.tz_localize("America/Bogota")
+    return ts.tz_convert("America/Bogota")
+
 def filter_range(df, start=None, end=None):
     out = df
     if start is not None:
-        out = out[out["timestamp"] >= start]
+        out = out[out["timestamp"] >= _coerce_ts(start)]
     if end is not None:
-        out = out[out["timestamp"] <= end]
+        out = out[out["timestamp"] <= _coerce_ts(end)]
     return out.reset_index(drop=True)
 
 def range_stats(df):
@@ -15,13 +24,17 @@ def range_stats(df):
         return {"count": 0, "average": None, "median": None, "min_value": None,
                 "min_at": None, "max_value": None, "max_at": None,
                 "trend_pct": None, "first_at": None, "last_at": None}
+    df = df.sort_values("timestamp").reset_index(drop=True)
     half = len(df) // 2
     if half == 0:
         trend = 0.0
     else:
         first_mean = df["value"].iloc[:half].mean()
         second_mean = df["value"].iloc[half:].mean()
-        trend = 0.0 if first_mean == 0 else float((second_mean - first_mean) / first_mean * 100)
+        if first_mean == 0:
+            trend = 0.0 if second_mean == 0 else None
+        else:
+            trend = float((second_mean - first_mean) / first_mean * 100)
     min_row = df.loc[df["value"].idxmin()]
     max_row = df.loc[df["value"].idxmax()]
     return {
@@ -34,11 +47,27 @@ def range_stats(df):
         "last_at": df["timestamp"].iloc[-1].isoformat(),
     }
 
+def _resample_values(df, granularity="1min", dropna=True):
+    if granularity not in RULES:
+        raise ValueError(
+            f"Invalid granularity {granularity!r}; expected one of {sorted(RULES)}"
+        )
+    s = (
+        df.sort_values("timestamp")
+        .set_index("timestamp")["value"]
+        .resample(RULES[granularity])
+        .mean()
+    )
+    return s.dropna() if dropna else s
+
 def resample_series(df, granularity="1min"):
+    if granularity not in RULES:
+        raise ValueError(
+            f"Invalid granularity {granularity!r}; expected one of {sorted(RULES)}"
+        )
     if df.empty:
         return []
-    rule = RULES[granularity]
-    s = df.set_index("timestamp")["value"].resample(rule).mean().dropna()
+    s = _resample_values(df, granularity, dropna=True)
     return [{"timestamp": ts.isoformat(), "value": float(v)} for ts, v in s.items()]
 
 def hourly_profile(df):
@@ -56,19 +85,25 @@ def daily_summary(df):
              for k, v in row.items()}} for d, row in out.iterrows()]
 
 def biggest_drops(df, n=5):
-    rs = resample_series(df, "1min")
-    series = pd.DataFrame(rs)
+    if df.empty:
+        return []
+    # Keep NaN gap rows so diffs never compare across a gap: the first point
+    # after a gap has NaN change and is excluded.
+    s = _resample_values(df, "1min", dropna=False)
+    series = s.rename("value").reset_index()
     if series.empty or len(series) < 2:
         return []
     series["before"] = series["value"].shift(1)
     series["change"] = series["value"] - series["before"]
     falls = series[series["change"] < 0].sort_values("change").head(n)
-    return [{"at": r["timestamp"], "before": float(r["before"]), "after": float(r["value"]),
+    return [{"at": r["timestamp"].isoformat(), "before": float(r["before"]), "after": float(r["value"]),
              "change_pct": float(r["change"] / r["before"] * 100) if r["before"] else 0.0}
             for _, r in falls.iterrows()]
 
 def value_at(df, ts):
     if df.empty:
         return None
+    ts = _coerce_ts(ts)
+    df = df.sort_values("timestamp").reset_index(drop=True)
     row = df.loc[(df["timestamp"] - ts).abs().idxmin()]
     return {"timestamp": row["timestamp"].isoformat(), "value": int(row["value"])}
