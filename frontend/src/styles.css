@@ -1,6 +1,6 @@
 :root {
   --red: #d9360d; --pink: #cc0033; --ink: #1f2430; --muted: #5b6472;
-  --bg: #fff6f1; --card: #ffffff; --teal: #0f766e; --line: #f0ddd3;
+  --bg: #ffffff; --card: #ffffff; --teal: #0f766e; --line: #f0ddd3;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
@@ -9,9 +9,9 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .header h1 { margin: 0 0 6px; font-size: 30px; }
 .header p { margin: 2px 0; }
 .header .coverage { font-size: 14px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; box-shadow: 0 4px 16px rgba(31, 36, 48, .06); }
+.card { background: var(--card); border: 1.5px solid var(--red); border-radius: 20px; padding: 18px 20px; box-shadow: 0 4px 16px rgba(31, 36, 48, .06); }
 .card h2 { margin: 0 0 12px; font-size: 19px; }
-.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 14px 20px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; background: var(--card); border: 1.5px solid var(--red); border-radius: 20px; padding: 14px 20px; }
 .filters label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .filters input, .filters select, .chat-form input { padding: 9px 10px; border: 1px solid #d8c8bd; border-radius: 10px; font-size: 14px; background: #fff; color: var(--ink); }
 button { cursor: pointer; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: #fff; font-weight: 600; }
@@ -21,7 +21,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .preset-buttons button { background: #ffe9e1; color: #8f260b; }
 .preset-buttons button.active { background: var(--red); color: #fff; }
 .kpi-cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
-.kpi-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+.kpi-card { background: var(--card); border: 1.5px solid var(--red); border-radius: 20px; padding: 16px; }
 .kpi-card .kpi-label { display: block; font-size: 13px; color: var(--muted); }
 .kpi-card .kpi-value { display: block; font-size: 24px; font-weight: 800; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .kpi-card .kpi-sublabel { display: block; font-size: 12px; color: var(--muted); }
